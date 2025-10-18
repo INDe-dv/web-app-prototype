@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web App ควบคุมเครื่องโอโซน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            touch-action: manipulation;
+        }
+        .status-box {
+            transition: background-color 0.3s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-sm mx-auto bg-white rounded-2xl shadow-lg p-6 space-y-6">
+        
+        <!-- Header -->
+        <div class="text-center">
+            <h1 class="text-2xl font-bold text-gray-800">เครื่องควบคุมโอโซน</h1>
+            <p class="text-sm text-gray-500">Ozone Deodorizer Control</p>
+        </div>
+
+        <!-- Status Display -->
+        <div>
+            <label class="text-sm font-medium text-gray-600">สถานะ</label>
+            <div id="status-box" class="status-box mt-1 w-full bg-gray-100 text-gray-800 rounded-lg p-4 text-center">
+                <p id="status-text" class="text-lg font-semibold">⚪ ว่าง</p>
+                <p id="status-timer" class="text-sm text-gray-500">-</p>
+            </div>
+        </div>
+
+        <!-- Duration Control -->
+        <div>
+            <div class="flex justify-between items-center">
+                <label for="duration" class="text-sm font-medium text-gray-600">ตั้งเวลา (นาที)</label>
+                <span id="durationValue" class="text-lg font-bold text-blue-600">15</span>
+            </div>
+            <input type="range" id="duration" min="1" max="60" value="15" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer mt-2">
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="grid grid-cols-2 gap-4">
+            <button id="stop-button" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 disabled:bg-gray-300">
+                หยุดทันที
+            </button>
+            <button id="start-button" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 disabled:bg-gray-300">
+                เริ่มทำงาน
+            </button>
+        </div>
+        
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const durationSlider = document.getElementById('duration');
+            const durationValue = document.getElementById('durationValue');
+            const startButton = document.getElementById('start-button');
+            const stopButton = document.getElementById('stop-button');
+            const statusBox = document.getElementById('status-box');
+            const statusText = document.getElementById('status-text');
+            const statusTimer = document.getElementById('status-timer');
+
+            let currentState = 'IDLE'; 
+            let timerInterval = null;
+            let countdown = 0;
+
+            function updateUI() {
+                switch (currentState) {
+                    case 'IDLE':
+                        statusText.textContent = '⚪ ว่าง';
+                        statusTimer.textContent = 'พร้อมรับคำสั่ง';
+                        statusBox.classList.remove('bg-yellow-100', 'bg-blue-100', 'bg-teal-100', 'bg-red-100');
+                        statusBox.classList.add('bg-gray-100');
+                        startButton.disabled = false;
+                        stopButton.disabled = true;
+                        durationSlider.disabled = false;
+                        break;
+                    case 'WARNING':
+                        statusText.textContent = '🟡 แจ้งเตือน';
+                        statusTimer.textContent = `จะเริ่มในอีก ${countdown} วินาที...`;
+                        statusBox.classList.remove('bg-gray-100');
+                        statusBox.classList.add('bg-yellow-100');
+                        startButton.disabled = true;
+                        stopButton.disabled = false;
+                        durationSlider.disabled = true;
+                        break;
+                    case 'RUNNING':
+                        const minutes = Math.floor(countdown / 60);
+                        const seconds = countdown % 60;
+                        statusText.textContent = '🔵 กำลังทำงาน';
+                        statusTimer.textContent = `เหลือเวลา: ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                        statusBox.classList.remove('bg-yellow-100');
+                        statusBox.classList.add('bg-blue-100');
+                        break;
+                    case 'VENTILATING':
+                        statusText.textContent = '🟢 กำลังระบายอากาศ';
+                        statusTimer.textContent = `เหลือเวลา: ${countdown} วินาที...`;
+                        statusBox.classList.remove('bg-blue-100', 'bg-red-100');
+                        statusBox.classList.add('bg-teal-100');
+                        break;
+                    case 'EMERGENCY':
+                        statusText.textContent = '🔴 หยุดฉุกเฉิน!';
+                         statusTimer.textContent = `กำลังระบายอากาศ... ${countdown} วินาที`;
+                        statusBox.classList.add('bg-red-100');
+                        break;
+                }
+            }
+
+            function startTimer(duration, nextState) {
+                countdown = duration;
+                updateUI();
+                timerInterval = setInterval(() => {
+                    countdown--;
+                    updateUI();
+                    if (countdown <= 0) {
+                        clearInterval(timerInterval);
+                        changeState(nextState);
+                    }
+                }, 1000);
+            }
+            
+            function changeState(newState) {
+                currentState = newState;
+                clearInterval(timerInterval);
+
+                switch (newState) {
+                    case 'IDLE':
+                        updateUI();
+                        break;
+                    case 'WARNING':
+                        startTimer(5, 'RUNNING');
+                        break;
+                    case 'RUNNING':
+                        const durationMinutes = parseInt(durationSlider.value, 10);
+                        startTimer(durationMinutes * 60, 'VENTILATING');
+                        break;
+                    case 'VENTILATING':
+                        startTimer(120, 'IDLE'); 
+                        break;
+                    case 'EMERGENCY': 
+                         currentState = 'VENTILATING'; 
+                         statusText.textContent = '🔴 หยุดฉุกเฉิน!'; 
+                         startTimer(120, 'IDLE'); 
+                         break;
+                }
+            }
+
+            durationSlider.addEventListener('input', () => {
+                durationValue.textContent = durationSlider.value;
+            });
+
+            startButton.addEventListener('click', () => {
+                changeState('WARNING');
+            });
+
+            stopButton.addEventListener('click', () => {
+                changeState('EMERGENCY');
+            });
+            
+            updateUI();
+        });
+    </script>
+</body>
+</html>
